@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الچتل والگرص - لعبة أفاتار</title>
+<style>
+  body, html {
+    margin:0; padding:0; overflow:hidden; font-family:Arial, sans-serif;
+    background: url('https://images.unsplash.com/photo-1588615689306-b5d5c975ea9b?auto=format&fit=crop&w=1200&q=80') no-repeat center center fixed;
+    background-size: cover;
+  }
+  #gameCanvas { display:block; margin:0 auto; background: rgba(0,0,0,0.2); border:2px solid #000; }
+  #startBtn {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    padding:20px 40px; font-size:24px; background-color:#ffcc00;
+    border:none; border-radius:10px; cursor:pointer; z-index:1000;
+  }
+  #hud {
+    position:absolute; top:10px; left:10px; color:white; font-size:18px;
+    background: rgba(0,0,0,0.5); padding:5px 10px; border-radius:5px;
+  }
+</style>
+</head>
+<body>
+
+<button id="startBtn">ابدأ اللعبة</button>
+<div id="hud">السلاح: None | الطاقة: 100</div>
+<canvas id="gameCanvas" width="900" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+let gameStarted = false;
+
+// البطلة
+const player = {
+  x:100, y:400, width:50, height:50, color:'cyan', dy:0, speed:5,
+  jumping:false, jumpPower:12, gravity:0.6, hp:100, weapon:'None'
+};
+
+// أعداء
+let enemies = [];
+function spawnEnemy() {
+  const y = 400;
+  const types = ['red','orange','purple'];
+  const color = types[Math.floor(Math.random()*types.length)];
+  enemies.push({x:canvas.width+50, y, width:50, height:50, color, speed:2, weapon:'Sword'});
+}
+
+// الحيوانات المتوحشة
+let animals = [];
+function spawnAnimal() {
+  const y = 400;
+  animals.push({x:canvas.width+100, y, width:60, height:40, color:'brown', speed:1.5, hp:50});
+}
+
+// الرصاص/الأسلحة
+let bullets = [];
+
+// مؤثرات صوتية
+const shootSound = new Audio('https://www.soundjay.com/mechanical/sounds/pistol-1.mp3');
+const jumpSound = new Audio('https://www.soundjay.com/button/sounds/button-16.mp3');
+const swordSound = new Audio('https://www.soundjay.com/mechanical/sounds/sword-slash-1.mp3');
+
+// التحكم
+const keys = {};
+document.addEventListener('keydown', (e)=>{ keys[e.key]=true; });
+document.addEventListener('keyup', (e)=>{ keys[e.key]=false; });
+
+// إطلاق الرصاص/سلاح
+document.addEventListener('keydown',(e)=>{
+  if(e.key===' ' && player.weapon==='Gun'){
+    bullets.push({x:player.x+player.width, y:player.y+player.height/2-2, width:10, height:4, speed:7});
+    shootSound.play();
+  }
+  if(e.key==='ArrowUp' && !player.jumping){
+    player.dy = -player.jumpPower; player.jumping=true; jumpSound.play();
+  }
+  if(e.key==='ArrowDown'){ /* الانحناء/اختباء */ }
+});
+
+// تحديث HUD
+function updateHUD(){
+  hud.innerHTML = `السلاح: ${player.weapon} | الطاقة: ${player.hp}`;
+}
+
+// تحديث اللعبة
+function update(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // حركة البطلة
+  if(keys['ArrowRight']) player.x += player.speed;
+  if(keys['ArrowLeft']) player.x -= player.speed;
+
+  // الجاذبية والقفز
+  player.dy += player.gravity;
+  player.y += player.dy;
+  if(player.y>400){player.y=400; player.dy=0; player.jumping=false;}
+
+  // رسم البطلة
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x,player.y,player.width,player.height);
+
+  // الرصاص
+  bullets.forEach((b,i)=>{
+    b.x += b.speed;
+    ctx.fillStyle='yellow';
+    ctx.fillRect(b.x,b.y,b.width,b.height);
+
+    // تصادم مع الأعداء
+    enemies.forEach((en,ei)=>{
+      if(b.x<en.x+en.width && b.x+b.width>en.x && b.y<en.y+en.height && b.y+b.height>en.y){
+        player.weapon = en.weapon; // أخذ السلاح من العدو
+        enemies.splice(ei,1); bullets.splice(i,1);
+      }
+    });
+    if(b.x>canvas.width) bullets.splice(i,1);
+  });
+
+  // رسم وتحريك الأعداء
+  enemies.forEach((en,ei)=>{
+    en.x -= en.speed;
+    ctx.fillStyle=en.color;
+    ctx.fillRect(en.x,en.y,en.width,en.height);
+
+    // تصادم مع البطلة
+    if(player.x<en.x+en.width && player.x+player.width>en.x &&
+       player.y<en.y+en.height && player.y+player.height>en.y){
+      player.hp -= 1;
+    }
+  });
+
+  // الحيوانات
+  animals.forEach((a,i)=>{
+    a.x -= a.speed;
+    ctx.fillStyle=a.color;
+    ctx.fillRect(a.x,a.y,a.width,a.height);
+
+    // تصادم مع البطلة
+    if(player.x<a.x+a.width && player.x+player.width>a.x &&
+       player.y<a.y+a.height && player.y+player.height>a.y){
+      player.hp -= 2;
+    }
+    if(a.x<0) animals.splice(i,1);
+  });
+
+  // توليد أعداء وحيوانات عشوائيًا
+  if(Math.random()<0.01) spawnEnemy();
+  if(Math.random()<0.005) spawnAnimal();
+
+  updateHUD();
+
+  if(gameStarted) requestAnimationFrame(update);
+}
+
+// زر البداية
+document.getElementById('startBtn').addEventListener('click',()=>{
+  gameStarted=true;
+  document.getElementById('startBtn').style.display='none';
+  update();
+});
+</script>
+
+</body>
+</html>
+Add full game
